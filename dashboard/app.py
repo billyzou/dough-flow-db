@@ -628,10 +628,11 @@ def money_table(df, columns, sort_by, help=None, total=True):
     html_table(df, {c: '${:,.0f}' for c in df.columns[1:]}, help=help, total=total)
 
 
-def html_table(df, formats=None, help=None, colored=(), total=False):
+def html_table(df, formats=None, help=None, colored=(), total=False, inverse=()):
     # A static table like st.dataframe, which can't show tooltips: a ? on headers listed in
     # `help`, and each category name in a Category column shows what it includes. A format is a
-    # format string or a function; missing values show blank. `colored` columns are green/red by sign.
+    # format string or a function; missing values show blank. `colored` columns are green/red by sign;
+    # `inverse` columns are the other way round (red when positive, e.g. spending more).
     # `total`: the last row is a total, shown bold.
     formats, help = formats or {}, help or {}
     numeric = {c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])}
@@ -653,6 +654,7 @@ def html_table(df, formats=None, help=None, colored=(), total=False):
             if c == 'Category' and row[c] in CATEGORY_HELP:
                 text = f'<span class="has-tip category">{text}{tip(CATEGORY_HELP[row[c]])}</span>'
             sign = 'pos' if c in colored and row[c] > 0 else 'neg' if c in colored and row[c] < 0 else ''
+            sign = 'neg' if c in inverse and row[c] > 0 else 'pos' if c in inverse and row[c] < 0 else sign
             cells += f'<td class="{"num" if c in numeric else ""} {sign}">{text}</td>'
         rows += f'<tr>{cells}</tr>'
     st.html(f'<table class="dough-table{" with-total" if total else ""}"><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table>')
@@ -1072,8 +1074,16 @@ with this_year_tab:
 
     with right:
         st.subheader('YTD Spend by Category')
-        money_table(categories, {'category_name': 'Category', 'this_year': 'This Year', 'last_year': 'Prior Year'},
-                    'this_year', help={'Prior Year': 'Last year, Jan 1 through the same date'}, total=False)
+        ytd_categories = categories.sort_values('this_year', ascending=False)
+        ytd_categories = pd.DataFrame({
+            'Category': ytd_categories['category_name'], 'This Year': ytd_categories['this_year'],
+            'Prior Year': ytd_categories['last_year'],
+            'Diff': ytd_categories['this_year'] - ytd_categories['last_year']})
+        html_table(ytd_categories, {'This Year': '${:,.0f}', 'Prior Year': '${:,.0f}',
+                                    'Diff': lambda x: money(x, sign=True)},
+                   help={'Prior Year': 'Last year, Jan 1 through the same date',
+                         'Diff': 'This Year minus Prior Year: red is spending more, green is spending less'},
+                   inverse=('Diff',))
 
     trends = query('select month, category_name, total from gold.category_trends')
     # categories in the dropdowns: biggest spend over the last 12 months first
