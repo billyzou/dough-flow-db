@@ -1,13 +1,18 @@
--- Money moved into (positive) or out of each investment account per day, as the brokerage reports
--- it: deposits, transfers and 401K contributions. Dividends aren't counted: they're a return, not
--- money added. The Net Worth tab's What Changed table takes these out of an account's change to
--- leave its market gain or loss.
-select
-    t.transaction_date                         as date,
-    a.institution || ' · ' || a.account_name   as account,
-    -sum(t.amount)                             as amount   -- Plaid: negative amount = cash in
-from {{ ref('stg_plaid__investment_transactions') }} t
-join {{ ref('stg_accounts') }} a using (external_account_id)
-where t.transaction_type = 'transfer'
-   or (t.transaction_type = 'cash' and t.transaction_subtype in ('deposit', 'contribution', 'withdrawal'))
-group by 1, 2
+-- Money moved into (positive) or out of each investment account per day: deposits, transfers and
+-- 401K contributions. Dividends, realized gains and fees aren't money moved in or out; they're part
+-- of the market result. The Net Worth tab takes these out of an account's change to leave its
+-- market gain or loss, by day (What Made Up the Change) and by month (monthly_investment_deposits,
+-- for What Moved Net Worth), so both charts count the same money.
+-- What counts as a flow is decided in fct_investment_transactions and fct_wealthfront_transfers.
+with flows as (
+    select transaction_date as date, account_id, account, flow
+    from {{ ref('fct_investment_transactions') }}
+    where flow <> 0
+    union all
+    select transaction_date, account_id, account, flow
+    from {{ ref('fct_wealthfront_transfers') }}
+)
+
+select date, account_id, account, sum(flow) as amount
+from flows
+group by 1, 2, 3

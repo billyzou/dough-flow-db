@@ -95,3 +95,34 @@ models:
               arguments:
                 to: ref('dim_security')
                 field: security_id
+
+  - name: fct_investment_transactions
+    description: >
+      Investment transactions with the kind of money movement each is. A kind not listed here
+      (including 'unclassified') fails, so a transaction Plaid labels in a new way is looked at
+      before it counts as money added or taken out.
+    columns:
+      - name: investment_transaction_id
+        tests:
+          - unique
+          - not_null
+      - name: kind
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['contribution', 'trade', 'fee', 'mirrored_transfer', 'transfer', 'income',
+                         'realized_gain']
+
+  - name: fct_wealthfront_transfers
+    description: >
+      Transfers between the Wealthfront cash account and its investing accounts, from the cash
+      account's side. account_id is null when the description names an account not mapped yet.
+    columns:
+      - name: transaction_id
+        tests:
+          - unique
+          - not_null
+      - name: account_id
+        tests:
+          - not_null

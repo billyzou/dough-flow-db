@@ -5,6 +5,32 @@ Anything not done by the daily DAGs goes here: what broke, what was run, how it 
 
 ---
 
+## 2026-12-26: Rebuilt investment flows from classified transactions
+
+**Why:** What Made Up the Change showed a large Net savings bar offset by an equally large negative
+"Timing & dividends" bar. `gold.investment_flows` counted as money added: a Fidelity realized gain
+reported as a `cash/deposit` (2026-12-18 fund exchange; also one in Dec 2025), Wealthfront dividends
+reported as `cash/deposit`, and Wealthfront transfers Plaid had reissued under new IDs (each counted
+twice). It also missed deposits into Wealthfront Stock Investing since Sep 2026 (they show only as
+buys) and 401K contributions labelled `buy/contribution` (missed by both charts). What Moved Net
+Worth used a separate deposits model, so the two charts disagreed.
+
+**Ran:**
+- Migration `010_plaid_investment_pulls.sql` (adds `bronze.plaid_investment_pulls`; no rows changed).
+- A manual `scripts/ingest_plaid.py` run in the Airflow scheduler container, to record the first
+  pull. Staging now drops IDs the latest pull no longer returns.
+- Manual `dbt seed` + `dbt run` + `dbt test` in the scheduler container for the new models
+  (`fct_investment_transactions`, `fct_wealthfront_transfers`, rebuilt `investment_flows` and
+  `monthly_investment_deposits`) and the new `investment_accounts_reconcile` test. The `dbt_run`
+  DAG now runs `dbt test` after `dbt run`.
+
+**Checked:** dbt PASS=37 ERROR=0; tests PASS=66. Brokerage-side Wealthfront transfers match the cash
+account's side for May–Aug after dropping reissued IDs. The reconciliation test fails as expected
+when each old error is injected (realized gain as a deposit, a doubled transfer, missing Stock
+Investing deposits). Airflow parses the DAG with the new `dbt_test` task; Streamlit loads (HTTP 200).
+
+---
+
 ## 2026-11-26: Plaid afternoon-freshness test (read-only)
 
 **Why:** To see whether a second, post-market-close Plaid pull would give fresher investment

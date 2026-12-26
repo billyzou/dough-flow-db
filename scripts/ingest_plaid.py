@@ -198,8 +198,9 @@ def land_transactions(conn, label, transactions):
     return seen, inserted, unchanged
 
 
-def land_investments(conn, label, holdings, securities, investment_transactions):
-    """Store today's holdings and securities, and new or changed investment transactions."""
+def land_investments(conn, label, holdings, securities, investment_transactions, start_date, end_date):
+    """Store today's holdings and securities, new or changed investment transactions, and which
+    transaction IDs this pull returned (staging drops IDs Plaid has since replaced)."""
     with conn.cursor() as cur:
         for h in holdings:
             cur.execute("""
@@ -221,6 +222,11 @@ def land_investments(conn, label, holdings, securities, investment_transactions)
                 ON CONFLICT (investment_transaction_id, payload_hash) DO NOTHING
             """, (txn['investment_transaction_id'], hashlib.md5(payload.encode()).hexdigest(), label, payload))
             inserted += cur.rowcount
+        # in the same commit as the transactions, so a pull is only recorded once it's fully landed
+        cur.execute("""
+            INSERT INTO bronze.plaid_investment_pulls (enrollment, start_date, end_date, transaction_ids)
+            VALUES (%s, %s, %s, %s)
+        """, (label, start_date, end_date, [t['investment_transaction_id'] for t in investment_transactions]))
 
     conn.commit()
     log.info(f"  Holdings landed: {len(holdings)}, investment transactions new or changed: "
@@ -239,7 +245,7 @@ def ingest_enrollment(conn, client, label, token, start_date, end_date):
     if 'investments' in products:
         holdings, securities = fetch_holdings(client, token)
         inv_txns, inv_securities = fetch_investment_transactions(client, token, start_date, end_date)
-        land_investments(conn, label, holdings, securities + inv_securities, inv_txns)
+        land_investments(conn, label, holdings, securities + inv_securities, inv_txns, start_date, end_date)
     return result
 
 

@@ -17,6 +17,8 @@ sources:
         description: Plaid security payloads, one row per security per ingest run.
       - name: plaid_investment_transactions
         description: Plaid investment transaction payloads; a new row each time a payload changes.
+      - name: plaid_investment_pulls
+        description: Which investment transaction IDs each ingest run's pull returned, and for what dates.
       - name: security_prices
         description: Yahoo Finance daily closes, split-adjusted (backfill_prices.py). Only for rebuilding history.
       - name: manual_balances

@@ -82,6 +82,18 @@ CREATE TABLE IF NOT EXISTS bronze.plaid_investment_transactions (
     PRIMARY KEY (investment_transaction_id, payload_hash)
 );
 
+-- Which investment transaction IDs each pull returned for its date window. Plaid sometimes
+-- replaces a transaction with a new ID and drops the old one; staging keeps only IDs the latest
+-- pull returned, within its window.
+CREATE TABLE IF NOT EXISTS bronze.plaid_investment_pulls (
+    enrollment      VARCHAR(150)  NOT NULL,
+    pulled_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+    start_date      DATE          NOT NULL,
+    end_date        DATE          NOT NULL,
+    transaction_ids TEXT[]        NOT NULL,
+    PRIMARY KEY (enrollment, pulled_at)
+);
+
 -- Daily closing prices from Yahoo Finance (scripts/backfill_prices.py). Split-adjusted but not
 -- dividend-adjusted, so they multiply with today's share counts. Only used to rebuild holdings
 -- history before the first Plaid snapshot. Re-fetching a day replaces it: a later split changes

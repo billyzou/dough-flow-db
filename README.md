@@ -161,7 +161,7 @@ The **Investments** tab breaks investment accounts down into holdings (ticker, v
 | Data | Source | Lands in | Modeled as |
 |---|---|---|---|
 | Holdings and securities, daily | Plaid `/investments/holdings/get`, in the daily ingest | `bronze.plaid_holdings`, `bronze.plaid_securities` | `silver.fct_holdings`, `silver.dim_security` |
-| Trades (buys, sells, dividends), up to 24 months back | Plaid `/investments/transactions/get`, in the daily ingest | `bronze.plaid_investment_transactions` | `silver.stg_plaid__investment_transactions` (not charted yet) |
+| Trades (buys, sells, dividends), up to 24 months back | Plaid `/investments/transactions/get`, in the daily ingest | `bronze.plaid_investment_transactions`, plus `bronze.plaid_investment_pulls` (which IDs each pull returned) | `silver.fct_investment_transactions` (each classified by kind), `gold.investment_flows` |
 | Tax lots (each purchase of the shares held now) | Part of each holding's payload | `bronze.plaid_holdings` | `silver.stg_plaid__tax_lots` |
 | Daily closing prices, plus the SPY benchmark | Yahoo Finance, `scripts/backfill_prices.py` (run by hand) | `bronze.security_prices` | `silver.stg_yahoo__prices`, `gold.security_prices` |
 
@@ -171,6 +171,13 @@ The **Investments** tab breaks investment accounts down into holdings (ticker, v
 - `silver.fct_holdings_reconstructed`: **rebuilt**, for the days before a holding's first snapshot. Like Plaid's morning snapshots, each row is the start of a day: shares held = the tax lots bought before it, cost basis = what those lots cost, value = shares x the previous trading day's close. The lots are taken from the first snapshot, so later sales don't change the rebuilt past.
 
 `gold.holdings_history` unions the two with a `source` column (`snapshot` or `reconstructed`), so anything downstream can tell them apart.
+
+**Money in vs. market gains.** The Net Worth tab splits each investment account's change into market gains and money moved in or out (`gold.investment_flows`). Plaid's labels can't be taken at their word, so:
+
+- **Replaced transactions are dropped.** Plaid sometimes reissues a transaction under a new ID and stops returning the old one. Each pull records the IDs it returned, and staging keeps only those within the pull's dates, so the old copy doesn't count twice.
+- **Every transaction gets an explicit kind** in `silver.fct_investment_transactions`: contribution, transfer, trade, income, realized gain, fee. Fidelity reports a realized gain, and Wealthfront a dividend, as a cash "deposit", so neither counts as money added. A transaction matching no rule is `unclassified` and fails a test.
+- **Wealthfront transfers come from its cash account's side** (`silver.fct_wealthfront_transfers`), which records every one. The investing accounts' side has missed deposits into Stock Investing since Sep 2026.
+- **Balances must reconcile** (`tests/investment_accounts_reconcile.sql`). Each month, an account's balance change has to equal price moves on its holdings, plus money moved in or out, plus dividends, minus fees. A gap over $1,000 or 2% of the balance means something is mislabeled, doubled or missing, whatever form it takes. `dbt test` runs nightly after `dbt run`, and a failure triggers the home lab alert.
 
 **Checking it.** Plaid's daily account balances go back further than holdings, so summing the rebuilt holdings per account and comparing with them tests the reconstruction. An account that rarely sells matches within a fraction of a percent each day. A robo-advised account that sells to rebalance or harvest losses reads low in the past, by the value of shares it has since sold.
 
