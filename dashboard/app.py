@@ -1288,7 +1288,7 @@ with net_worth_tab:
     # adding up to the net worth change. Builds on What Moved Net Worth, which splits it the same way by month
     title_col, period_col = st.columns([4, 1.2], vertical_alignment='bottom')
     title_col.subheader('What Made Up the Change', help=(
-        "The net worth change in the period, then what moved it, below the line: each holding's gain or loss from "
+        "The net worth change in the period, built up from what moved it: each holding's gain or loss from "
         "price moves, largest first, then accounts with no synced holdings, then net savings: everything else, "
         "as in What Moved Net Worth, mostly income minus spending. Green adds to net worth, red takes away."))
     window = period_col.segmented_control('Period', ['30 days', '90 days'], default='30 days',
@@ -1378,8 +1378,8 @@ with net_worth_tab:
     # each bar runs from the running total to the running total plus its amount; the total row from $0
     steps['end'] = steps['amount'].cumsum()
     steps['start'] = steps['end'] - steps['amount']
-    steps = pd.concat([pd.DataFrame([dict(label='Net worth change', amount=change.sum(), start=0,
-                                          end=change.sum())]), steps], ignore_index=True)
+    steps = pd.concat([steps, pd.DataFrame([dict(label='Net worth change', amount=change.sum(), start=0,
+                                                 end=change.sum())])], ignore_index=True)
     steps['left'] = steps[['start', 'end']].min(axis=1)
     steps['right'] = steps[['start', 'end']].max(axis=1)
     steps['text'] = steps['amount'].map(lambda v: money(v, sign=True))
@@ -1399,9 +1399,10 @@ with net_worth_tab:
                  alt.Tooltip('amount:Q', title='Change', format='$,.0f')],
     )
     step_zero = alt.Chart(pd.DataFrame({'amount': [0]})).mark_rule(color=OTHER, strokeDash=[2, 2]).encode(x='amount:Q')
-    # a line under the total, halfway to the next bar
-    step_divider = alt.Chart(steps.head(1)).mark_rule(color='#d9d9d9', yOffset=3).encode(
-        y=alt.Y('label:N', sort=list(steps['label']), bandPosition=1))
+    # a line above the total, halfway to the bar before it, running left across the labels too
+    step_divider = alt.Chart(steps.tail(1)).mark_rule(color='#d9d9d9', yOffset=-3).encode(
+        y=alt.Y('label:N', sort=list(steps['label']), bandPosition=0),
+        x=alt.value(-280), x2=alt.value('width'))
     # each amount just past its bar's end: right of a gain, left of a loss
     step_labels = alt.Chart(steps).encode(y=y, text='text:N')
     step_up = step_labels.mark_text(align='left', dx=4, fontSize=12, color=OTHER).encode(x='right:Q').transform_filter(
