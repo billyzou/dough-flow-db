@@ -5,6 +5,22 @@ Anything not done by the daily DAGs goes here: what broke, what was run, how it 
 
 ---
 
+## 2027-01-01: New Amex card took over the closed card's account
+
+**Why:** The old Amex Platinum was closed and replaced by a Charles Schwab Platinum. After re-picking
+accounts in Plaid Link, Plaid returned the new card under the old card's account ID (both end in the
+same four digits), so both share one `bronze.accounts` row: old history, then the new card's charges.
+
+**Ran:**
+- Plaid Link in update mode with `plaid_create_link_token.py AMEX --accounts` (new option; same access token).
+- `update bronze.accounts set name = 'Platinum Card® (Schwab)'` on that one row.
+- Manual full `dbt run` + `dbt test` in the scheduler container, to show the new name.
+
+**Checked:** One row updated; the card's transaction history is intact under the new name. The new
+card's balance and charges arrive with the next daily ingest.
+
+---
+
 ## 2027-01-01: Added subscriptions and bank link health
 
 **Why:** New Subscriptions table (Transactions tab) and Bank link health table (Appendix tab, formerly

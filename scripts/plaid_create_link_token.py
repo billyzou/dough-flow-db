@@ -13,6 +13,10 @@ Usage:
     # update mode: re-links PLAID_TOKEN_BROKERAGE and asks for investments consent.
     # The access_token stays the same, so skip plaid_exchange_public_token.py afterwards.
 
+    python3 scripts/plaid_create_link_token.py AMEX --accounts
+    # update mode: pick which accounts PLAID_TOKEN_AMEX shares, e.g. to add a new card. Keep the
+    # current ones ticked: unticked accounts stop coming in. Skip the exchange here too.
+
     python3 scripts/plaid_create_link_token.py NEW_BROKERAGE
     # a label with no PLAID_TOKEN_<LABEL> yet: a new investments link (plus transactions
     # where the bank supports them). Exchange the public_token as usual.
@@ -25,6 +29,7 @@ import plaid
 from plaid.api import plaid_api
 from plaid.model.link_token_create_request import LinkTokenCreateRequest
 from plaid.model.link_token_create_request_user import LinkTokenCreateRequestUser
+from plaid.model.link_token_create_request_update import LinkTokenCreateRequestUpdate
 from plaid.model.country_code import CountryCode
 from plaid.model.products import Products
 
@@ -45,8 +50,17 @@ config = plaid.Configuration(
 )
 client = plaid_api.PlaidApi(plaid.ApiClient(config))
 
-label = sys.argv[1].upper() if len(sys.argv) > 1 else None
-if label and f'PLAID_TOKEN_{label}' in os.environ:
+args = sys.argv[1:]
+pick_accounts = '--accounts' in args
+if pick_accounts:
+    args.remove('--accounts')
+label = args[0].upper() if args else None
+if pick_accounts:
+    mode = {
+        'access_token': os.environ[f'PLAID_TOKEN_{label}'],
+        'update': LinkTokenCreateRequestUpdate(account_selection_enabled=True),
+    }
+elif label and f'PLAID_TOKEN_{label}' in os.environ:
     # Update mode: an existing Item takes access_token instead of products
     mode = {
         'access_token': os.environ[f'PLAID_TOKEN_{label}'],
