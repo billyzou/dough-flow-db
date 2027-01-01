@@ -48,6 +48,22 @@ models:
         tests:
           - not_null
 
+  - name: subscriptions
+    columns:
+      - name: merchant
+        tests:
+          - not_null
+      - name: yearly_cost
+        tests:
+          - not_null
+
+  - name: bank_links
+    columns:
+      - name: enrollment
+        tests:
+          - unique
+          - not_null
+
   - name: daily_cumulative_ytd
     columns:
       - name: date

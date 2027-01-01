@@ -590,7 +590,7 @@ def main():
 
     with conn, conn.cursor() as cur:
         cur.execute("""
-            truncate bronze.accounts, bronze.plaid_transactions, bronze.plaid_accounts, bronze.plaid_holdings,
+            truncate bronze.accounts, bronze.plaid_transactions, bronze.plaid_accounts, bronze.plaid_items, bronze.plaid_holdings,
                      bronze.plaid_securities, bronze.plaid_investment_transactions, bronze.security_prices,
                      bronze.manual_balances, bronze.category_overrides, bronze.legacy_transactions,
                      bronze.legacy_account_balances, ops.pipeline_runs
@@ -620,6 +620,15 @@ def main():
         execute_values(cur, 'insert into bronze.manual_balances (account_id, snapshot_date, balance, entered_at) values %s',
                        [(a, d, b, at_6am(d)) for a, d, b in house.manual_rows])
         enrollments = sorted({a['enrollment'] for a in LINKED})
+        # every login healthy; some banks set an end date on access, some don't
+        execute_values(cur, 'insert into bronze.plaid_items (enrollment, institution_name, payload, loaded_at) values %s', [
+            (e, next(a['institution'] for a in LINKED if a['enrollment'] == e), Json({
+                'item': {'error': None, 'consent_expiration_time':
+                         at_6am(today + timedelta(days=200 + 40 * i)).isoformat() if i % 2 else None},
+                'status': {'transactions': {'last_successful_update':
+                                            (at_6am(today) - timedelta(hours=27 + 2 * i)).isoformat()}}}),
+             at_6am(today - timedelta(days=1)))
+            for i, e in enumerate(enrollments)])
         execute_values(cur, 'insert into ops.pipeline_runs (enrollment, started_at, finished_at, success, rows_seen, rows_inserted, rows_skipped) values %s', [
             (e, at_6am(d) + timedelta(minutes=2), at_6am(d) + timedelta(minutes=3), True, 0, 0, 0)
             for d in daterange(today - timedelta(days=7), today + timedelta(days=1)) for e in enrollments

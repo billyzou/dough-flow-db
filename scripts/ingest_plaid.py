@@ -75,19 +75,20 @@ def build_db_conn():
 
 
 def fetch_item(client, access_token):
-    """Return (institution name, products the Item is billed for)."""
-    item = client.item_get(ItemGetRequest(access_token=access_token))['item']
+    """Return (institution name, products the Item is billed for, the whole /item/get response)."""
+    response = client.item_get(ItemGetRequest(access_token=access_token))
+    item = response['item']
     products = {str(p) for p in item['billed_products']}
     inst_id = item['institution_id']
     if not inst_id:
-        return None, products
+        return None, products, response
     inst = client.institutions_get_by_id(
         InstitutionsGetByIdRequest(
             institution_id=inst_id,
             country_codes=[CountryCode('US')],
         )
     )['institution']
-    return inst['name'], products
+    return inst['name'], products, response
 
 
 def fetch_transactions(client, access_token, start_date, end_date):
@@ -150,6 +151,17 @@ def fetch_investment_transactions(client, access_token, start_date, end_date):
 def to_json(plaid_model):
     # sort_keys so an unchanged payload always hashes the same
     return json.dumps(plaid_model.to_dict(), sort_keys=True, default=str)
+
+
+def land_item(conn, label, response, institution_name):
+    """Store the state of the bank login: errors, last update, when access expires."""
+    with conn.cursor() as cur:
+        cur.execute("""
+            INSERT INTO bronze.plaid_items (enrollment, institution_name, payload)
+            VALUES (%s, %s, %s)
+        """, (label, institution_name, to_json(response)))
+
+    conn.commit()
 
 
 def land_accounts(conn, label, accounts, institution_name):
@@ -235,8 +247,10 @@ def land_investments(conn, label, holdings, securities, investment_transactions,
 
 def ingest_enrollment(conn, client, label, token, start_date, end_date):
     log.info(f"--- Ingesting enrollment: {label} ---")
-    institution_name, products = fetch_item(client, token)
+    institution_name, products, item_response = fetch_item(client, token)
     log.info(f"[{label}] Institution: {institution_name}")
+    # before the fetches below, which fail when the login is broken
+    land_item(conn, label, item_response, institution_name)
     accounts, transactions = fetch_transactions(client, token, start_date, end_date)
     log.info(f"[{label}] Fetched {len(accounts)} accounts, {len(transactions)} transactions")
     land_accounts(conn, label, accounts, institution_name)

@@ -5,6 +5,26 @@ Anything not done by the daily DAGs goes here: what broke, what was run, how it 
 
 ---
 
+## 2027-01-01: Added subscriptions and bank link health
+
+**Why:** New Subscriptions table (Transactions tab) and Bank link health table (Appendix tab, formerly
+How to Use). The demo's daily refresh had also failed since 2026-12-27: migration 010 was never
+applied to its database.
+
+**Ran:**
+- Migration `011_plaid_items.sql` on the live and demo databases (adds `bronze.plaid_items`; no rows changed).
+- Migration `010_plaid_investment_pulls.sql` on the demo database.
+- One-off in the Airflow scheduler container: `fetch_item` + `land_item` for each login, so the health
+  table has data before the next daily ingest. Read-only on Plaid's side; one row per login.
+- Manual `dbt run` and `dbt test`, `--select subscriptions bank_links` only, on the live database;
+  `demo/generate.py` and a full `dbt run` on the demo.
+
+**Checked:** Live dbt PASS=2, tests PASS=4; demo dbt PASS=39 ERROR=0. Both dashboards render every tab
+without exceptions. Each warning status shows when simulated in the demo (since regenerated). The
+updated ingest ran end to end for one login in a transaction that was rolled back.
+
+---
+
 ## 2026-12-26: Rebuilt investment flows from classified transactions
 
 **Why:** What Made Up the Change showed a large Net savings bar offset by an equally large negative

@@ -197,6 +197,8 @@ on them.
 for income (positive) and expense (negative), without Transfers.
 - category_comparison: this_month and this_year are to date; last_year_month is this month a year ago, whole.
 - top_merchants covers the last 28 days.
+- subscriptions: active fixed repeating charges, one row each. amount is per charge (see frequency), \
+yearly_cost is a year at the current price.
 - daily_balances: one row per account per day. net_worth: each active account's latest balance. \
 net_worth_contribution is the balance with debts (credit cards) negative.
 - holdings: investment positions on each snapshot_date; holdings_history goes further back."""
@@ -869,9 +871,9 @@ with st.container(horizontal=True, vertical_alignment='center', key='masthead'):
         st.badge('Demo data', icon=':material/visibility:', color='orange')
 
 categories = query('select * from gold.category_comparison')
-net_worth_tab, holdings_tab, this_month_tab, this_year_tab, transactions_tab, fire_tab, *ask_tab, how_to_use_tab = st.tabs(
+net_worth_tab, holdings_tab, this_month_tab, this_year_tab, transactions_tab, fire_tab, *ask_tab, appendix_tab = st.tabs(
     ['Net Worth', 'Investments', 'This Month', 'This Year', 'Transactions', 'FIRE (WIP)']
-    + (['Ask Dough Bot'] if LLM_URL else []) + ['How to Use'])
+    + (['Ask Dough Bot'] if LLM_URL else []) + ['Appendix'])
 
 # ---------- This Month: am I on track? ----------
 with this_month_tab:
@@ -1017,6 +1019,33 @@ with transactions_tab:
             'spend': None,
         },
     )
+
+    st.subheader('Subscriptions', help=(
+        'Charges that repeat at a steady price: 3 or more about a month apart, or 2 or more a year apart. Found '
+        'from your transactions, so a new one takes a few charges to show up. Bills that vary every month and loan '
+        'payments are left out, and statement credits are not subtracted. One with no charge for 45 days '
+        '(380 if yearly) drops off. The filters above do not apply.'))
+    subscriptions = query("""
+        select merchant, category_name, frequency, amount, yearly_cost, previous_amount, price_changed_on,
+               last_charged, account
+        from gold.subscriptions
+        order by yearly_cost desc, merchant
+    """)
+    yearly_total = subscriptions['yearly_cost'].sum()
+    st.caption(escape_dollars(f'{len(subscriptions)} active · {money(yearly_total / 12)} a month · '
+                              f'{money(yearly_total)} a year at current prices'))
+    subscriptions['price_change'] = [
+        '' if pd.isna(s.previous_amount)
+        else f'{"Up" if s.amount > s.previous_amount else "Down"} from ${s.previous_amount:,.2f} '
+             f'on {s.price_changed_on:%b %-d, %Y}'
+        for s in subscriptions.itertuples()]
+    html_table(
+        subscriptions.rename(columns={
+            'merchant': 'Merchant', 'category_name': 'Category', 'frequency': 'Billed', 'amount': 'Price',
+            'yearly_cost': 'Per Year', 'price_change': 'Last Price Change', 'last_charged': 'Last Charged',
+            'account': 'Account',
+        })[['Merchant', 'Category', 'Billed', 'Price', 'Per Year', 'Last Price Change', 'Last Charged', 'Account']],
+        {'Price': '${:,.2f}', 'Per Year': '${:,.0f}', 'Last Charged': '{:%b %-d, %Y}'})
 
 # ---------- This Year: where is the money going over time? ----------
 with this_year_tab:
@@ -1715,15 +1744,15 @@ with fire_tab:
         f'**{money(avg_spend)}/mo**. Spending is the same as on the This Month and This Year tabs: '
         'every expense except transfers (card payments are transfers, so purchases count once), less refunds.'))
 
-# ---------- How to Use ----------
-with how_to_use_tab:
+# ---------- Appendix: how to use the dashboard, and is the data still coming in? ----------
+with appendix_tab:
     st.subheader("What's in each tab")
     st.markdown(
         '- **Net Worth**: total net worth over time, assets by type and mix, and every account\'s latest balance.\n'
         '- **Investments**: holdings in your investment accounts, with gains and rolling 1-year return vs the S&P 500.\n'
         '- **This Month**: discretionary and total spending so far vs your typical month pace, by category, and top merchants.\n'
         '- **This Year**: year-to-date spend and savings, monthly Housing & Bills and discretionary spend (filterable by category) vs last year, and net cash flow.\n'
-        '- **Transactions**: every transaction, searchable and filterable by date, category and account.\n'
+        '- **Transactions**: every transaction, searchable and filterable by date, category and account, and your active subscriptions.\n'
         '- **FIRE (WIP)**: a rough monthly passive income estimate from your invested balance and high-yield savings, '
         'with the return and interest rate as editable assumptions.')
 
@@ -1732,6 +1761,39 @@ with how_to_use_tab:
         '- Click a line or its label to show only that line.\n'
         '- Option-click to hide a line (you can hide several).\n'
         '- Double-click to bring them all back.')
+
+    st.subheader('Bank link health', help=(
+        'Whether each bank login still works, checked by the daily sync. Needs sign-in: the bank wants you to log '
+        'in again through the Plaid link page. Expiring soon: access ends within 30 days. Out of date: '
+        'Plaid had gotten nothing new from the bank for 3 days when checked.'))
+    links = query('select * from gold.bank_links order by enrollment').merge(
+        syncs[['enrollment', 'success']], on='enrollment', how='left')
+
+    def link_status(link):
+        if link.error_code == 'ITEM_LOGIN_REQUIRED':
+            return '🔴 Needs sign-in'
+        if pd.notna(link.error_code):
+            return f'🔴 {link.error_code}'
+        if link.success is False:
+            return '🔴 Last sync failed'
+        if pd.notna(link.access_expires) and link.access_expires < pd.Timestamp.now(tz='UTC') + pd.Timedelta(days=30):
+            return '🟡 Expiring soon'
+        if pd.isna(link.last_bank_update) or link.checked_at - link.last_bank_update > pd.Timedelta(days=3):
+            return '🟡 Out of date'
+        return '🟢 Healthy'
+
+    def pacific(column, date_format):
+        return ['' if pd.isna(t) else f'{t.tz_convert("America/Los_Angeles"):{date_format}}' for t in column]
+
+    html_table(pd.DataFrame({
+        'Login': links['enrollment'].str.replace('_', ' ').str.title(),
+        'Bank': links['institution'],
+        'Status': [link_status(link) for link in links.itertuples()],
+        'Last Bank Update': pacific(links['last_bank_update'], '%b %-d, %-I:%M %p'),
+        'Access Expires': [t or 'No end date' for t in pacific(links['access_expires'], '%b %-d, %Y')],
+        'Checked': pacific(links['checked_at'], '%b %-d, %-I:%M %p'),
+    }), help={'Last Bank Update': 'When Plaid last got data from the bank',
+              'Access Expires': 'When the bank will ask you to sign in again'})
 
     # keep last: the GIF always sits at the bottom of the tab, centered, with the last sync in the
     # bottom right corner (equal side columns keep the GIF centered)

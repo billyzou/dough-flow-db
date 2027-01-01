@@ -50,6 +50,16 @@ CREATE TABLE IF NOT EXISTS bronze.plaid_accounts (
     loaded_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
+-- Plaid /item/get responses, one per bank login per ingest run: whether the login still works, when
+-- Plaid last reached the bank, when access expires.
+CREATE TABLE IF NOT EXISTS bronze.plaid_items (
+    load_id          BIGSERIAL    PRIMARY KEY,
+    enrollment       VARCHAR(150) NOT NULL,
+    institution_name VARCHAR(100),
+    payload          JSONB        NOT NULL,
+    loaded_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
 -- Plaid /investments/holdings/get rows, one per holding per ingest run. Only for
 -- enrollments with the investments product.
 CREATE TABLE IF NOT EXISTS bronze.plaid_holdings (

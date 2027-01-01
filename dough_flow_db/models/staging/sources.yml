@@ -11,6 +11,8 @@ sources:
         description: Plaid transaction payloads; a new row each time a payload changes.
       - name: plaid_accounts
         description: Plaid account payloads with balances, one row per account per ingest run.
+      - name: plaid_items
+        description: Plaid's state of each bank login, one row per login per ingest run.
       - name: plaid_holdings
         description: Plaid holdings payloads, one row per holding per ingest run.
       - name: plaid_securities

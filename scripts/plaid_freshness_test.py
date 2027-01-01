@@ -32,7 +32,7 @@ def main():
     changed_accts = total_accts = newer_prices = total_holdings = 0
 
     for label, token in sorted(discover_tokens().items()):
-        _, products = fetch_item(client, token)
+        _, products, _ = fetch_item(client, token)
         if 'investments' not in products:
             continue
         print(f"--- {label} ---")

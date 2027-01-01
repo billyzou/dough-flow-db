@@ -108,7 +108,7 @@ Medallion layers, one Postgres schema each. `sql/schema.sql` defines bronze and 
 
 | Schema | Contents |
 |---|---|
-| `bronze` | Raw data as it arrived: Plaid transaction, account, holdings, security and investment transaction payloads (JSON), hand-entered balances, the account registry, category overrides, the category seeds, and frozen copies of the pre-medallion tables (the only source for the 2025 CSV backfill) |
+| `bronze` | Raw data as it arrived: Plaid transaction, account, login (item), holdings, security and investment transaction payloads (JSON), hand-entered balances, the account registry, category overrides, the category seeds, and frozen copies of the pre-medallion tables (the only source for the 2025 CSV backfill) |
 | `silver` | `stg_*` cleaning views, then `fct_transactions` (one row per posted transaction), `fct_account_balances` (one row per account per snapshot day), `fct_holdings` (one row per account per security per snapshot day), `fct_holdings_reconstructed` (rebuilt history before the first snapshot; see [Investments](#investments)), `dim_account`, `dim_category`, `dim_security` |
 | `gold` | Dashboard-ready models: `transactions` (facts joined to dims) and the aggregates built on it, plus `holdings` (positions with unrealized gain) and `holdings_history` (value and cost basis per holding per day; see [Investments](#investments)) |
 | `ops` | `pipeline_runs`: rows fetched/inserted/errors/runtime per enrollment per run |
@@ -129,7 +129,7 @@ Medallion layers, one Postgres schema each. `sql/schema.sql` defines bronze and 
 
 ## Dashboard
 
-Six tabs: **Net Worth**, **Holdings**, **This Month**, **This Year**, **Transactions** and **How to Use**. Holdings covers accounts linked to Plaid with the investments product; add it to an existing link with `scripts/plaid_create_link_token.py <LABEL>`. Category names, column headers and chart titles have hover tooltips explaining what they include. On line charts, click a line or its label to show only that line (Option-click hides it, double-click resets). On Monthly Spend by Category, an isolated category also shows its prior year dashed, and clicking off the lines shows every category for that month as bars.
+Six tabs: **Net Worth**, **Holdings**, **This Month**, **This Year**, **Transactions** and **Appendix**. Transactions also lists active subscriptions (`gold.subscriptions`), found from charges that repeat at a steady price. Appendix has the how-to and the health of each bank login (`gold.bank_links`), saved by the daily ingest. Holdings covers accounts linked to Plaid with the investments product; add it to an existing link with `scripts/plaid_create_link_token.py <LABEL>`. Category names, column headers and chart titles have hover tooltips explaining what they include. On line charts, click a line or its label to show only that line (Option-click hides it, double-click resets). On Monthly Spend by Category, an isolated category also shows its prior year dashed, and clicking off the lines shows every category for that month as bars.
 
 ---
 
